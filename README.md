@@ -1,5 +1,6 @@
 # Loyalty & Promotion ROI Analysis
 
+[![Tableau](https://img.shields.io/badge/Tableau-Dashboard-E97627?logo=tableau&logoColor=white)](https://public.tableau.com/app/profile/achintya.vamshi.nudurupati1091/viz/LoyaltyCampaignROI/LoyaltyCampaignROI)
 [![CI](https://github.com/achux11/loyalty-promotion-roi/actions/workflows/ci.yml/badge.svg)](https://github.com/achux11/loyalty-promotion-roi/actions/workflows/ci.yml)
 
 **Did our promotions pay for themselves, and what do loyalty members spend?** This project answers both on
@@ -43,6 +44,14 @@ Full dataset: **2,500 loyalty households, 275,542 baskets, 2,576,882 point-of-sa
 - **Spend is concentrated.** A quarter of members drive 60% of sales, so retention of that tier matters more than broad discounts.
 - **Coupon baskets attach more.** Snack baskets that used a coupon included a soft drink 10.3 points more often. This is a correlation, not proof the coupon caused it.
 - **Per-campaign ROI percentages are unstable** when coupon cost is small (some campaigns cost under $100), so lift and its p-value are the first test; ROI only matters once the lift is real.
+
+## Tableau dashboard
+
+> 📊 **[View the interactive Tableau dashboard →](https://public.tableau.com/app/profile/achintya.vamshi.nudurupati1091/viz/LoyaltyCampaignROI/LoyaltyCampaignROI)**
+
+[![Loyalty Campaign ROI dashboard in Tableau](https://public.tableau.com/static/images/Lo/LoyaltyCampaignROI/LoyaltyCampaignROI/1.png)](https://public.tableau.com/app/profile/achintya.vamshi.nudurupati1091/viz/LoyaltyCampaignROI/LoyaltyCampaignROI)
+
+Three views: sales lift of each campaign against its control group, share of sales by member spend tier, and period-to-period member retention (the last period is left out because the data ends before it can be measured).
 
 ## Outputs (`outputs/`)
 - `loyalty_promotion_report.xlsx`: 8 tabs (Summary, Campaign ROI, ROI by Campaign Type, Member KPIs, Retention, Loyalty Tiers, Attach Rate, Data Validation)
