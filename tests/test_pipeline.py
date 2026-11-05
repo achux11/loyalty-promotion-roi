@@ -73,3 +73,20 @@ def test_report_package_has_all_sheets(d, t, tmp_path):
                       "Loyalty Tiers", "Attach Rate", "Data Validation"]
     report.dashboard(roi, metrics.retention(t), metrics.tiers(t), a, tmp_path / "d.png")
     assert (tmp_path / "d.png").stat().st_size > 10_000
+
+
+def test_tableau_csvs_are_written(tmp_path):
+    from loyalty_roi import campaigns, data, metrics, report, validate
+    d = data.synthetic()
+    t = validate.clean(d["transactions"])
+    roi = campaigns.evaluate(t, d, margin=0.30)
+    report.tableau_csvs(tmp_path, [("Campaigns evaluated", len(roi))], roi, metrics.retention(t),
+                        metrics.tiers(t), metrics.attach_rate(t, d["products"]))
+    import pandas as pd
+    c = pd.read_csv(tmp_path / "campaign_results.csv")
+    assert {"campaign", "lift_pct", "p_value", "roi", "result"} <= set(c.columns)
+    assert len(c) == len(roi)
+    tiers = pd.read_csv(tmp_path / "spend_tiers.csv")
+    assert tiers["share_of_sales"].sum() > 0.99
+    for f in ["member_retention.csv", "attach_rate.csv", "summary_kpis.csv"]:
+        assert (tmp_path / f).exists()

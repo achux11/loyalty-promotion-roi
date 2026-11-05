@@ -60,6 +60,7 @@ def main() -> dict:
     report.excel_package(OUT / "loyalty_promotion_report.xlsx", summary_rows, roi, kpis, ret, tier, attach,
                          checks, s["by_type"])
     report.dashboard(roi, ret, tier, attach, OUT / "dashboard.png")
+    report.tableau_csvs(OUT / "tableau", summary_rows, roi, ret, tier, attach)
     (OUT / "post_mortem.md").write_text(campaigns.post_mortem(roi, s, args.margin))
     (OUT / "results.json").write_text(json.dumps({k: v for k, v in s.items() if k != "by_type"}, indent=2))
 

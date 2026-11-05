@@ -78,3 +78,24 @@ def dashboard(roi, ret, tier, attach, path: Path) -> None:
     fig.tight_layout(rect=(0.03, 0, 1, 0.95))
     fig.savefig(path, dpi=150, facecolor=SURFACE)
     plt.close(fig)
+
+
+def tableau_csvs(out_dir: Path, summary_rows: list, roi, ret, tier, attach) -> None:
+    """Flat, Tableau-ready CSVs (one row per item, plain column names, a label column for each chart)."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    c = roi.reset_index().rename(columns={"campaign": "campaign_id", "type": "campaign_type"})
+    c["campaign"] = "Campaign " + c["campaign_id"].astype(str)
+    c["significant_lift"] = (c["p_value"] < 0.05) & (c["lift_pct"] > 0)
+    c["result"] = c["significant_lift"].map({True: "Real lift (p<0.05)", False: "No clear lift"})
+    c.round(4).to_csv(out_dir / "campaign_results.csv", index=False)
+
+    r = ret.reset_index().rename(columns={"period": "four_week_period"})
+    r.round(4).to_csv(out_dir / "member_retention.csv", index=False)
+
+    tr = tier.reset_index()
+    tr = tr.rename(columns={tr.columns[0]: "spend_tier"})
+    tr["tier_order"] = range(1, len(tr) + 1)
+    tr.round(4).to_csv(out_dir / "spend_tiers.csv", index=False)
+
+    attach.round(4).reset_index().rename(columns={"index": "group"}).to_csv(out_dir / "attach_rate.csv", index=False)
+    pd.DataFrame(summary_rows, columns=["metric", "value"]).to_csv(out_dir / "summary_kpis.csv", index=False)

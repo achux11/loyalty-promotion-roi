@@ -48,6 +48,7 @@ Full dataset: **2,500 loyalty households, 275,542 baskets, 2,576,882 point-of-sa
 - `loyalty_promotion_report.xlsx`: 8 tabs (Summary, Campaign ROI, ROI by Campaign Type, Member KPIs, Retention, Loyalty Tiers, Attach Rate, Data Validation)
 - `post_mortem.md`: results, payback, best and worst campaign, lessons learned
 - `dashboard.png`: one-page summary
+- `tableau/`: flat CSVs for the Tableau dashboard (`campaign_results.csv`, `member_retention.csv`, `spend_tiers.csv`, `attach_rate.csv`, `summary_kpis.csv`)
 
 ## Run
 **Google Colab (full data, ~5 minutes):**
