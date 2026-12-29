@@ -1,9 +1,9 @@
-# Loyalty & Promotion ROI Analysis
+# Loyalty Analytics: Product Recommender & Promotion ROI
 
 [![Tableau](https://img.shields.io/badge/Tableau-Dashboard-E97627?logo=tableau&logoColor=white)](https://public.tableau.com/app/profile/achintya.vamshi.nudurupati1091/viz/LoyaltyCampaignROI/LoyaltyCampaignROI)
 [![CI](https://github.com/achux11/loyalty-promotion-roi/actions/workflows/ci.yml/badge.svg)](https://github.com/achux11/loyalty-promotion-roi/actions/workflows/ci.yml)
 
-**Did our promotions pay for themselves, and what do loyalty members spend?** This project answers both on
+**Which products should each household see next, did our promotions pay for themselves, and what do loyalty members spend?** This project answers all three on
 **dunnhumby's *The Complete Journey***: two years of point-of-sale transactions from ~2,500 loyalty-card
 households at a food retailer, with the marketing campaigns and coupons they received.
 
@@ -11,13 +11,60 @@ It is built the way a marketing-finance team works: validate the data first, mea
 control group with pre/post analysis, compute payback on coupon cost, and publish a monthly-style reporting
 package in Excel plus a promotion post-mortem.
 
+## Product recommender: what should each household see next?
+
+**In plain English:** for every loyalty household, the recommender picks 10 products to show. On 8 weeks of purchases it never saw, its picks for **new products** were right **16% more often** than showing everyone the best-sellers, across **3x more of the catalog**, and its **buy-again** list was right **46.4%** of the time vs. 43.7% for "most often bought". Both gains are statistically significant (p < 0.001).
+
+```
+python recommend.py          # benchmark all models, write outputs/recommendations.csv (about 30 seconds)
+uvicorn api:app              # serve it:  GET /recommend/{household_key}?task=new|again
+```
+
+**Two tasks**, both scored on days 656-711, which no model saw:
+- **New products:** rank products the household has never bought (discovery and cross-sell).
+- **Buy again:** rank products it has bought before (the "buy it again" row).
+
+**Models:**
+- **New:** popularity baseline; item-to-item collaborative filtering (cosine similarity, with a popularity penalty γ); implicit-feedback matrix factorization (ALS, Hu, Koren & Volinsky 2008, written in NumPy).
+- **Buy again:** purchase-frequency baseline; recency-weighted frequency (exponential decay with half-life h).
+
+**No tuning on the test window:**
+1. Every setting (γ, ALS factors and confidence α, half-life) is compared on a separate validation window (days 600-655) by NDCG@10.
+2. The chosen settings are retrained on all earlier data and reported once on days 656-711.
+3. The model that won validation is the one served. If a baseline had won, the baseline would be served.
+
+### New products (2,095 households, 3,000 products, avg 17.3 new products bought per household)
+| Model (setting chosen on validation) | Precision@10 | Recall@10 | Hit rate@10 | NDCG@10 | Catalog coverage |
+|---|---|---|---|---|---|
+| Popularity (baseline) | 4.57% | 2.92% | 33.1% | 0.055 | 2.9% |
+| **Item-to-item CF (γ = 0.25), served** | **5.29%** | 3.04% | 37.3% | 0.058 | 9.4% |
+| Matrix factorization (ALS, 32 factors, α = 5) | 5.10% | **3.66%** | **37.6%** | **0.059** | **42.8%** |
+
+**Item CF vs. popularity:** +0.72 points of precision per household (95% bootstrap CI +0.41 to +1.01), paired t-test p = 4.0e-6. Item CF was better for 369 households, popularity for 268, and 1,458 tied.
+
+### Buy again (2,050 households, avg 25.6 repeat products bought per household)
+| Model | Precision@10 | Recall@10 | Hit rate@10 | NDCG@10 | Catalog coverage |
+|---|---|---|---|---|---|
+| Purchase frequency (baseline) | 43.7% | 26.1% | 92.2% | 0.530 | 76.8% |
+| **Recency-weighted (half-life 112 days), served** | **46.4%** | **28.1%** | **92.9%** | **0.564** | **82.5%** |
+
+**Recency vs. frequency:** +2.78 points per household (95% CI +2.30 to +3.25), p = 1.8e-27. Recency was better for 756 households, frequency for 432, and 862 tied.
+
+**Sanity check:** the products most often bought by the same households as the #1 product are extra-large eggs, strawberries, large eggs, white milk and head lettuce.
+
+### What this does and does not show
+- **ALS scored slightly higher than item CF on test NDCG** and covers 42.8% of the catalog, but item CF won on validation, so item CF is served. The test window is reported, not used to pick.
+- **Most households tie on new-product discovery** (1,458 of 2,095), because discovery is hard in grocery and most get 0 or 1 hit either way. The gain comes from the households where the models disagree.
+- **These are offline results.** A holdout shows the model predicts purchases better. It cannot show that showing the recommendations changes what people buy. That needs an online A/B test with a holdout group.
+- **Scale:** the item-to-item similarity is a dense 3,000 x 3,000 matrix. A full e-commerce catalog would need sparse top-N neighbors or approximate nearest-neighbor search over ALS factors.
+
 ## What it measures
 | Area | Output |
 |---|---|
 | **Promotion ROI** | For every campaign: pre/post difference-in-differences vs. untargeted members, incremental sales, coupon cost, incremental gross profit, **payback ratio and ROI**, p-value, redemption rate |
 | **Loyalty members** | Active members, baskets and **sales per member (per-cap spend)** for each 4-week period; period-to-period **retention**; spend tiers (share of sales from the top 25% of members) |
 | **Basket attach rate** | Share of snack baskets that also contain a soft drink, coupon baskets vs. non-coupon baskets (the grocery version of a combo promotion) |
-| **Product recommendations** | Item-to-item collaborative filtering vs. a popularity baseline on 8 held-out weeks: precision@10, recall@10, hit rate, NDCG, coverage, paired significance test |
+| **Product recommendations** | 3 recommenders for new products, 2 for buy-again, tuned on a validation window, reported on 8 held-out weeks, served by an API (see above) |
 | **Data validation** | Duplicates, missing keys, zero/negative sales, unknown products, redemptions outside campaign windows, targeted members with no purchases |
 
 ## How ROI is calculated
@@ -46,28 +93,6 @@ Full dataset: **2,500 loyalty households, 275,542 baskets, 2,576,882 point-of-sa
 - **Coupon baskets attach more.** Snack baskets that used a coupon included a soft drink 10.3 points more often. This is a correlation, not proof the coupon caused it.
 - **Per-campaign ROI percentages are unstable** when coupon cost is small (some campaigns cost under $100), so lift and its p-value are the first test; ROI only matters once the lift is real.
 
-## Product recommender: "households like you also bought"
-
-`python recommend.py` ranks products each household has **never bought before** and checks, on the **last 8 weeks it never saw**, whether the household went on to buy them (new-product discovery, the cross-sell case).
-
-- **Model:** item-to-item collaborative filtering. Two products are similar when the same households buy both (cosine similarity on a household x product matrix, learned from all 2,500 households' training history). A household's score for a new product is the sum of its similarity to what it already buys.
-- **Baseline:** the most popular products the household has not bought yet.
-- **Same test for both:** 2,095 households active in both windows, 3,000 products bought by 50+ households, 2,344,880 training line items, 232,002 held-out line items.
-
-| Metric (top 10 recommendations) | Recommender | Popularity baseline |
-|---|---|---|
-| Precision@10 | **5.03%** | 4.57% |
-| Recall@10 | **3.18%** | 2.92% |
-| Hit rate@10 (at least one correct pick) | **35.8%** | 33.1% |
-| NDCG@10 | **0.059** | 0.055 |
-| Catalog coverage | **3.6%** | 2.9% |
-
-**Is the gap real?** Per-household precision gap **+0.45 points (95% bootstrap CI +0.28 to +0.62), paired t-test p = 3.4e-7**. The recommender was better for 180 households, the baseline for 98, and 1,817 tied.
-
-**Sanity check:** the products most often bought by the same households as the #1 product are extra-large eggs, strawberries, large eggs, white milk and head lettuce.
-
-**Limits:** a 10% relative lift over popularity is modest; popularity is a strong baseline in grocery, and most households tie at zero or one hit. Next steps would be popularity-adjusted similarity, repeat-purchase ("buy again") recommendations, and an online A/B test, since an offline holdout cannot show whether recommendations change what people buy.
-
 ## Tableau dashboard
 
 > 📊 **[View the interactive Tableau dashboard →](https://public.tableau.com/app/profile/achintya.vamshi.nudurupati1091/viz/LoyaltyCampaignROI/LoyaltyCampaignROI)**
@@ -81,6 +106,8 @@ Three views: sales lift of each campaign against its control group, share of sal
 - `post_mortem.md`: results, payback, best and worst campaign, lessons learned
 - `dashboard.png`: one-page summary
 - `tableau/`: flat CSVs for the Tableau dashboard (`campaign_results.csv`, `member_retention.csv`, `spend_tiers.csv`, `attach_rate.csv`, `summary_kpis.csv`)
+- `recommendations.csv`: top-10 new-product and buy-again recommendations for every household (served by `api.py`)
+- `recommender_results.json`: every model and setting on validation and test, with the paired tests
 
 ## Run
 **Google Colab (full data, ~5 minutes):**
@@ -89,12 +116,14 @@ Three views: sales lift of each campaign against its control group, share of sal
 %cd loyalty-promotion-roi
 !pip install -q kagglehub openpyxl
 !python run.py
+!python recommend.py
 ```
 **Offline demo and tests (synthetic data with a planted campaign lift):**
 ```bash
 pip install -r requirements.txt
 python run.py --synthetic
-pytest -q        # 7 tests
+python recommend.py --synthetic
+pytest -q        # 15 tests
 ```
 
 ## Project structure
@@ -104,8 +133,11 @@ loyalty_roi/validate.py   point-of-sale data checks and cleaning
 loyalty_roi/metrics.py    per-cap spend, retention, spend tiers, attach rate
 loyalty_roi/campaigns.py  pre/post difference-in-differences, payback, ROI, post-mortem
 loyalty_roi/report.py     Excel reporting package and dashboard
-run.py                    end-to-end run
-tests/                    7 tests
+loyalty_roi/recommend.py  recommenders (popularity, item CF, ALS, frequency, recency), validation protocol, metrics
+run.py                    end-to-end ROI run
+recommend.py              recommender benchmark + served recommendations
+api.py                    FastAPI service: /health, /recommend/{household_key}
+tests/                    15 tests
 ```
 
 ## Limitations
