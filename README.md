@@ -17,6 +17,7 @@ package in Excel plus a promotion post-mortem.
 | **Promotion ROI** | For every campaign: pre/post difference-in-differences vs. untargeted members, incremental sales, coupon cost, incremental gross profit, **payback ratio and ROI**, p-value, redemption rate |
 | **Loyalty members** | Active members, baskets and **sales per member (per-cap spend)** for each 4-week period; period-to-period **retention**; spend tiers (share of sales from the top 25% of members) |
 | **Basket attach rate** | Share of snack baskets that also contain a soft drink, coupon baskets vs. non-coupon baskets (the grocery version of a combo promotion) |
+| **Product recommendations** | Item-to-item collaborative filtering vs. a popularity baseline on 8 held-out weeks: precision@10, recall@10, hit rate, NDCG, coverage, paired significance test |
 | **Data validation** | Duplicates, missing keys, zero/negative sales, unknown products, redemptions outside campaign windows, targeted members with no purchases |
 
 ## How ROI is calculated
@@ -44,6 +45,28 @@ Full dataset: **2,500 loyalty households, 275,542 baskets, 2,576,882 point-of-sa
 - **Spend is concentrated.** A quarter of members drive 60% of sales, so retention of that tier matters more than broad discounts.
 - **Coupon baskets attach more.** Snack baskets that used a coupon included a soft drink 10.3 points more often. This is a correlation, not proof the coupon caused it.
 - **Per-campaign ROI percentages are unstable** when coupon cost is small (some campaigns cost under $100), so lift and its p-value are the first test; ROI only matters once the lift is real.
+
+## Product recommender: "households like you also bought"
+
+`python recommend.py` ranks products each household has **never bought before** and checks, on the **last 8 weeks it never saw**, whether the household went on to buy them (new-product discovery, the cross-sell case).
+
+- **Model:** item-to-item collaborative filtering. Two products are similar when the same households buy both (cosine similarity on a household x product matrix, learned from all 2,500 households' training history). A household's score for a new product is the sum of its similarity to what it already buys.
+- **Baseline:** the most popular products the household has not bought yet.
+- **Same test for both:** 2,095 households active in both windows, 3,000 products bought by 50+ households, 2,344,880 training line items, 232,002 held-out line items.
+
+| Metric (top 10 recommendations) | Recommender | Popularity baseline |
+|---|---|---|
+| Precision@10 | **5.03%** | 4.57% |
+| Recall@10 | **3.18%** | 2.92% |
+| Hit rate@10 (at least one correct pick) | **35.8%** | 33.1% |
+| NDCG@10 | **0.059** | 0.055 |
+| Catalog coverage | **3.6%** | 2.9% |
+
+**Is the gap real?** Per-household precision gap **+0.45 points (95% bootstrap CI +0.28 to +0.62), paired t-test p = 3.4e-7**. The recommender was better for 180 households, the baseline for 98, and 1,817 tied.
+
+**Sanity check:** the products most often bought by the same households as the #1 product are extra-large eggs, strawberries, large eggs, white milk and head lettuce.
+
+**Limits:** a 10% relative lift over popularity is modest; popularity is a strong baseline in grocery, and most households tie at zero or one hit. Next steps would be popularity-adjusted similarity, repeat-purchase ("buy again") recommendations, and an online A/B test, since an offline holdout cannot show whether recommendations change what people buy.
 
 ## Tableau dashboard
 
