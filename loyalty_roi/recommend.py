@@ -49,11 +49,25 @@ def _metrics(recs: np.ndarray, truth: sparse.csr_matrix, k: int) -> dict:
     disc = 1.0 / np.log2(np.arange(2, k + 2))
     dcg = (hits * disc).sum(axis=1)
     idcg = np.array([disc[:int(min(m, k))].sum() for m in n_true])
-    return {"precision_at_k": float((n_hit / k).mean()),
+    return {"_hits": n_hit,
+            "precision_at_k": float((n_hit / k).mean()),
             "recall_at_k": float((n_hit / n_true).mean()),
             "hit_rate_at_k": float((n_hit > 0).mean()),
             "ndcg_at_k": float((dcg / idcg).mean()),
             "catalog_coverage": float(len(np.unique(recs)) / truth.shape[1])}
+
+
+def paired_test(a: np.ndarray, b: np.ndarray, n_boot: int = 2000, seed: int = 0) -> dict:
+    """Per-household precision, model (a) vs. baseline (b): paired t-test and bootstrap 95% CI of the gap."""
+    from scipy import stats
+    d = a - b
+    rng = np.random.default_rng(seed)
+    boot = d[rng.integers(0, len(d), (n_boot, len(d)))].mean(axis=1)
+    p = float(stats.ttest_rel(a, b).pvalue) if d.std() > 0 else float("nan")
+    return {"mean_gap": float(d.mean()), "ci95_low": float(np.percentile(boot, 2.5)),
+            "ci95_high": float(np.percentile(boot, 97.5)), "p_value": p,
+            "households_model_better": int((d > 0).sum()), "households_baseline_better": int((d < 0).sum()),
+            "households_tied": int((d == 0).sum())}
 
 
 def evaluate(t: pd.DataFrame, k: int = 10, test_days: int = 56, min_households: int = 50,
@@ -84,6 +98,7 @@ def evaluate(t: pd.DataFrame, k: int = 10, test_days: int = 56, min_households: 
 
     model = _metrics(_top_k(cf, k), truth, k)
     base = _metrics(_top_k(pop, k), truth, k)
+    paired = paired_test(model.pop("_hits") / k, base.pop("_hits") / k)
     return {
         "k": k, "split_day": split, "test_days": test_days,
         "households_evaluated": int(X.shape[0]), "products_ranked": int(len(items)),
@@ -92,6 +107,7 @@ def evaluate(t: pd.DataFrame, k: int = 10, test_days: int = 56, min_households: 
         "model": model, "popularity_baseline": base,
         "precision_lift_vs_baseline": float(model["precision_at_k"] / base["precision_at_k"])
         if base["precision_at_k"] else float("nan"),
+        "paired_test": paired,
         "_sim": sim, "_items": items,
     }
 

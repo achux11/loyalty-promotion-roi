@@ -39,6 +39,11 @@ def main() -> dict:
         print(f"{name:20s} precision@{a.k} {m['precision_at_k']:.4f} | recall@{a.k} {m['recall_at_k']:.4f} | "
               f"hit rate@{a.k} {m['hit_rate_at_k']:.4f} | NDCG@{a.k} {m['ndcg_at_k']:.4f} | coverage {m['catalog_coverage']:.4f}")
     print(f"Precision lift vs. popularity: {out['precision_lift_vs_baseline']:.2f}x")
+    p = out["paired_test"]
+    print(f"Paired test, precision gap per household: {p['mean_gap']*100:+.2f} pts "
+          f"(95% CI {p['ci95_low']*100:+.2f} to {p['ci95_high']*100:+.2f}), paired t-test p = {p['p_value']:.4g}")
+    print(f"Households: model better {p['households_model_better']:,} | baseline better "
+          f"{p['households_baseline_better']:,} | tied {p['households_tied']:,}")
     if "commodity_desc" in d["products"].columns:
         top = t[t.product_id.isin(r["_items"])].product_id.value_counts().index[0]
         print("\nSanity check, products most bought alongside the #1 product:")
