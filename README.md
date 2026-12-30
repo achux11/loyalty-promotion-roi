@@ -1,4 +1,4 @@
-# Loyalty Analytics: Product Recommender & Promotion ROI
+# Loyalty Analytics: Product Recommender, A/B Testing & Promotion ROI
 
 [![Tableau](https://img.shields.io/badge/Tableau-Dashboard-E97627?logo=tableau&logoColor=white)](https://public.tableau.com/app/profile/achintya.vamshi.nudurupati1091/viz/LoyaltyCampaignROI/LoyaltyCampaignROI)
 [![CI](https://github.com/achux11/loyalty-promotion-roi/actions/workflows/ci.yml/badge.svg)](https://github.com/achux11/loyalty-promotion-roi/actions/workflows/ci.yml)
@@ -57,6 +57,45 @@ uvicorn api:app              # serve it:  GET /recommend/{household_key}?task=ne
 - **Most households tie on new-product discovery** (1,458 of 2,095), because discovery is hard in grocery and most get 0 or 1 hit either way. The gain comes from the households where the models disagree.
 - **These are offline results.** A holdout shows the model predicts purchases better. It cannot show that showing the recommendations changes what people buy. That needs an online A/B test with a holdout group.
 - **Scale:** the item-to-item similarity is a dense 3,000 x 3,000 matrix. A full e-commerce catalog would need sparse top-N neighbors or approximate nearest-neighbor search over ALS factors.
+
+## A/B test: should a mobile game move its first gate from level 30 to level 40?
+
+A separate, real randomized experiment ([Cookie Cats on Kaggle](https://www.kaggle.com/datasets/yufengsui/mobile-games-ab-testing), 90,189 players) used to practice the full experiment workflow: design, trust checks, analysis, simulation and a decision. `python ab_test.py` runs all of it.
+
+**Decision: keep the gate at level 30.** Moving it to level 40 lowered 7-day retention by **0.82 points (19.02% to 18.20%, a 4.3% relative drop)**, 95% CI -1.33 to -0.31 points, p = 0.0016.
+
+<p align="center"><img src="docs/ab_test/retention_effect.png" width="85%"></p>
+
+**1. Design.** 7-day retention is the primary metric and 1-day retention the guardrail, both fixed before looking at results.
+- With about 44,700 players per group, the smallest 7-day change the test can reliably detect (80% power, 5% significance) is **0.74 points**.
+- The observed 0.82-point drop had **88% power**, so a real effect of that size was unlikely to be missed.
+- Detecting a 0.5-point change would need **95,737 players per group**; a 1-point change needs 23,688.
+
+**2. Trust checks before reading results.**
+- **Sample ratio:** 44,700 vs. 45,489 players (49.6% / 50.4%), chi-square **p = 0.009**. That is significant at 5% but above the p < 0.001 alarm level many experimentation teams use. The imbalance is small and does not explain a 0.8-point drop, but in a live test the next step would be to check the assignment and logging code before trusting the result.
+- No duplicate players and no missing values. 3,994 players never played a round. One player logged 49,854 rounds (the 99.9th percentile is 1,074), so means of rounds played are not trustworthy.
+
+**3. Results.**
+
+| Metric | Control (level 30) | Treatment (level 40) | Difference | 95% CI | p-value |
+|---|---|---|---|---|---|
+| **7-day retention (primary)** | 19.02% | 18.20% | **-0.82 pts (-4.3%)** | -1.33 to -0.31 | **0.0016** |
+| 1-day retention (guardrail) | 44.82% | 44.23% | -0.59 pts (-1.3%) | -1.24 to +0.06 | 0.074 |
+| Rounds played (median) | 17 | 16 | -1 | Mann-Whitney test | 0.050 |
+
+- A bootstrap with 2,000 resamples agrees: **99.9%** of resampled 7-day differences are below zero.
+- Rounds played is heavy-tailed, so it is compared with medians and a rank test (Mann-Whitney), not a t-test on means.
+
+**4. Simulated experiments** (`abtest/simulate.py`): checking the statistics against brute force.
+- **A/A tests:** across 4,000 simulated tests with no real difference, about **5%** were called significant at a fixed end, as promised. **Checking the p-value 20 times during the test and stopping at the first p < 0.05 raised that to about 24%.**
+- **Power:** experiments sized by the sample-size formula for 80% power detected the effect about **81%** of the time.
+- **CUPED:** using a pre-experiment covariate (correlation 0.6) cut the variance of the effect estimate by **37.9%** (theory: 36%) and raised power from 49% to 69%. The Cookie Cats data has no pre-experiment data, so this is shown on simulated users.
+
+<p align="center"><img src="docs/ab_test/peeking_false_positives.png" width="85%"></p>
+
+*Simulation percentages move by about one point between NumPy versions because the random draws differ.*
+
+**Limits:** players were randomized once and measured once, so there is no pre-period data for CUPED and no way to check novelty effects. Rounds played is measured after treatment, so it cannot be used to split players into segments without bias.
 
 ## What it measures
 | Area | Output |
@@ -117,13 +156,14 @@ Three views: sales lift of each campaign against its control group, share of sal
 !pip install -q kagglehub openpyxl
 !python run.py
 !python recommend.py
+!python ab_test.py
 ```
 **Offline demo and tests (synthetic data with a planted campaign lift):**
 ```bash
 pip install -r requirements.txt
 python run.py --synthetic
 python recommend.py --synthetic
-pytest -q        # 15 tests
+pytest -q        # 23 tests
 ```
 
 ## Project structure
@@ -137,7 +177,9 @@ loyalty_roi/recommend.py  recommenders (popularity, item CF, ALS, frequency, rec
 run.py                    end-to-end ROI run
 recommend.py              recommender benchmark + served recommendations
 api.py                    FastAPI service: /health, /recommend/{household_key}
-tests/                    15 tests
+ab_test.py                Cookie Cats A/B test: trust checks, analysis, power, simulations, decision
+abtest/                   A/B testing package: checks.py, stats.py, simulate.py, data.py
+tests/                    23 tests
 ```
 
 ## Limitations
